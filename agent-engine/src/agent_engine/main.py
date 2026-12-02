@@ -11,7 +11,7 @@ if sys.platform == "win32":
     if _set_policy and _policy_cls:
         _set_policy(_policy_cls())
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from google import genai
 from google.genai import types
@@ -70,6 +70,16 @@ async def lifespan(app: FastAPI):
     print("MIRA Agent Engine shutting down cleanly.")
 
 app = FastAPI(title="MIRA Agent Engine", lifespan=lifespan)
+
+
+async def verify_internal_key(x_internal_api_key: str = Header(default="")):
+    if x_internal_api_key != settings.internal_api_key:
+        raise HTTPException(status_code=401, detail="Unauthorized internal service call.")
+
+
+@app.get("/health")
+async def health_check():
+    return {"status": "ok", "service": "mira-agent-engine"}
 
 
 # 2. Request & SSE Event Schemas (Pydantic v2)
@@ -189,7 +199,7 @@ class SearchMemoryResponse(BaseModel):
     memories: list[RetrievedMemory]
 
 
-@app.post("/api/v1/memory/ingest", response_model=IngestMemoryResponse)
+@app.post("/api/v1/memory/ingest", response_model=IngestMemoryResponse, dependencies=[Depends(verify_internal_key)])
 async def ingest_memory_endpoint(body: IngestMemoryRequest, request: Request):
     store: HybridMemoryStore = request.app.state.memory_store
     memory_id = await store.ingest_memory(
@@ -202,7 +212,7 @@ async def ingest_memory_endpoint(body: IngestMemoryRequest, request: Request):
     return IngestMemoryResponse(id=memory_id, status="stored")
 
 
-@app.post("/api/v1/memory/search", response_model=SearchMemoryResponse)
+@app.post("/api/v1/memory/search", response_model=SearchMemoryResponse, dependencies=[Depends(verify_internal_key)])
 async def search_memory_endpoint(body: SearchMemoryRequest, request: Request):
     store: HybridMemoryStore = request.app.state.memory_store
     results = await store.hybrid_search(
@@ -281,7 +291,7 @@ async def stream_graph_run(
 
 
 # 6. LangGraph Agent Endpoints
-@app.post("/api/v1/agent/run")
+@app.post("/api/v1/agent/run", dependencies=[Depends(verify_internal_key)])
 async def agent_run_endpoint(body: AgentRunRequest, request: Request):
     # Guardrail check: block prompt injections & destructive commands immediately (0 LLM tokens spent)
     guard = check_input_guardrails(body.prompt)
@@ -338,7 +348,7 @@ async def agent_run_endpoint(body: AgentRunRequest, request: Request):
     )
 
 
-@app.post("/api/v1/agent/resume")
+@app.post("/api/v1/agent/resume", dependencies=[Depends(verify_internal_key)])
 async def agent_resume_endpoint(body: AgentResumeRequest, request: Request):
     graph = request.app.state.graph
     callbacks = []
@@ -379,6 +389,6 @@ async def agent_resume_endpoint(body: AgentResumeRequest, request: Request):
     )
 
 
-@app.post("/api/v1/agent/stream")
+@app.post("/api/v1/agent/stream", dependencies=[Depends(verify_internal_key)])
 async def agent_stream_endpoint(body: AgentRunRequest, request: Request):
     return await agent_run_endpoint(body, request)
