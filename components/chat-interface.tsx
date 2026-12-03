@@ -96,6 +96,7 @@ import {
   Wrench,
 } from "lucide-react"
 import { ChatAvatar } from "@/components/chat-avatar"
+import { useMiraAgentStream } from "@/hooks/useMiraAgentStream"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
@@ -535,6 +536,8 @@ function ChatView({
 
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const [promptText, setPromptText] = React.useState("")
+  const [useMiraEngine, setUseMiraEngine] = React.useState(true)
+  const miraAgent = useMiraAgentStream(chatId)
   const [localAttachments, setLocalAttachments] = React.useState<
     Array<{ name: string; contentType: string; url: string; id: string }>
   >([])
@@ -1132,6 +1135,60 @@ function ChatView({
               </div>
             </div>
           )}
+          {miraAgent.messages.map((m) => (
+            <Message key={m.id} from={m.role}>
+              <MessageContent>
+                {m.thoughts && m.thoughts.length > 0 && (
+                  <Reasoning isStreaming={miraAgent.isStreaming}>
+                    <ReasoningTrigger />
+                    <ReasoningContent>
+                      {m.thoughts.join("\n")}
+                    </ReasoningContent>
+                  </Reasoning>
+                )}
+                {m.content && <MessageResponse>{m.content}</MessageResponse>}
+              </MessageContent>
+            </Message>
+          ))}
+
+          {miraAgent.pendingApproval && (
+            <div className="mx-auto w-full max-w-2xl rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
+              <div className="flex items-center gap-2 font-medium text-amber-400">
+                <ShieldAlert className="size-4" />
+                <span>Approval Required: {miraAgent.pendingApproval.tool_name}</span>
+              </div>
+              {miraAgent.pendingApproval.reason && (
+                <p className="mt-1 text-xs text-muted-foreground">{miraAgent.pendingApproval.reason}</p>
+              )}
+              <pre className="mt-2 overflow-x-auto rounded-md bg-background/80 p-2 text-xs">
+                {JSON.stringify(miraAgent.pendingApproval.arguments, null, 2)}
+              </pre>
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => miraAgent.resolveApproval(true, "Approved by user in UI")}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 cursor-pointer"
+                >
+                  <Check className="size-3.5" />
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => miraAgent.resolveApproval(false, "Rejected by user in UI")}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-destructive/40 bg-destructive/15 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/25 cursor-pointer"
+                >
+                  <X className="size-3.5" />
+                  Reject
+                </button>
+              </div>
+            </div>
+          )}
+
+          {miraAgent.error && (
+            <div className="mx-auto w-full max-w-2xl rounded-xl border border-destructive/35 bg-destructive/10 px-4 py-3 text-xs text-destructive">
+              {miraAgent.error}
+            </div>
+          )}
         </ConversationContent>
 
         <ConversationScrollButton />
@@ -1179,6 +1236,13 @@ function ChatView({
                   text: `Please analyze and summarize the attached ${allFiles.length === 1 ? allFiles[0].filename : `${allFiles.length} files`
                     }.`,
                 })
+              }
+
+              if (useMiraEngine && trimmed) {
+                setPromptText("")
+                setLocalAttachments([])
+                void miraAgent.sendMessage(trimmed)
+                return
               }
 
               sendMessage(
