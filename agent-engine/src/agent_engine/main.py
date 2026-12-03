@@ -226,6 +226,20 @@ async def search_memory_endpoint(body: SearchMemoryRequest, request: Request):
     return SearchMemoryResponse(memories=results)
 
 
+def extract_text_content(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, dict) and item.get("type") == "text":
+                parts.append(str(item.get("text", "")))
+            elif isinstance(item, str):
+                parts.append(item)
+        return "".join(parts)
+    return str(content)
+
+
 # 5. Core LangGraph Stream Processor (with HITL interrupt support)
 async def stream_graph_run(
     session_id: str,
@@ -267,15 +281,17 @@ async def stream_graph_run(
                                     session_id=session_id,
                                 ).to_sse()
                         if msg.content:
-                            yield SSEEvent(
-                                type="token",
-                                content=sanitize_output_text(str(msg.content)),
-                                session_id=session_id,
-                            ).to_sse()
+                            text_content = extract_text_content(msg.content)
+                            if text_content:
+                                yield SSEEvent(
+                                    type="token",
+                                    content=sanitize_output_text(text_content),
+                                    session_id=session_id,
+                                ).to_sse()
                     elif isinstance(msg, ToolMessage):
                         yield SSEEvent(
                             type="thought",
-                            content=f"Tool output: {sanitize_output_text(str(msg.content))}",
+                            content=f"Tool output: {sanitize_output_text(extract_text_content(msg.content))}",
                             session_id=session_id,
                         ).to_sse()
 
