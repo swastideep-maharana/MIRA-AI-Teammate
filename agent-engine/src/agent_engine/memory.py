@@ -34,6 +34,8 @@ class HybridMemoryStore:
             min_size=1,
             max_size=10,
             open=False,
+            max_lifetime=300,
+            check=AsyncConnectionPool.check_connection,
             configure=self._configure_conn,
         )
 
