@@ -48,6 +48,8 @@ async def lifespan(app: FastAPI):
         min_size=1,
         max_size=10,
         open=False,
+        max_lifetime=300,
+        check=AsyncConnectionPool.check_connection,
         kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
     )
     await app.state.checkpointer_pool.open()

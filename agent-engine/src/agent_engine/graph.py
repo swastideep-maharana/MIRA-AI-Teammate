@@ -89,8 +89,14 @@ async def build_mira_graph(
     all_tools = [search_memory, *gated_mcp_tools]
     tools_by_name = {t.name: t for t in all_tools}
 
-    llm = ChatGoogleGenerativeAI(
+    primary_llm = ChatGoogleGenerativeAI(
         model=settings.primary_model,
+        google_api_key=settings.gemini_api_key,
+        temperature=0.2,
+    ).bind_tools(all_tools)
+
+    fallback_llm = ChatGoogleGenerativeAI(
+        model=settings.fallback_model,
         google_api_key=settings.gemini_api_key,
         temperature=0.2,
     ).bind_tools(all_tools)
@@ -103,7 +109,15 @@ async def build_mira_graph(
                 "Use inspect_sandbox_workspace for read-only directory checks and execute_sandbox_shell for shell commands."
             )
         )
-        response = await llm.ainvoke([sys_msg, *state["messages"]])
+        payload = [sys_msg, *state["messages"]]
+        try:
+            response = await primary_llm.ainvoke(payload)
+        except Exception as exc:
+            err_str = str(exc)
+            if "503" in err_str or "429" in err_str or "UNAVAILABLE" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                response = await fallback_llm.ainvoke(payload)
+            else:
+                raise
         return {"messages": [response]}
 
     async def tool_node(state: MiraState, config: RunnableConfig):
