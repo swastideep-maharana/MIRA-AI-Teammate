@@ -1087,6 +1087,15 @@ function ChatView({
             </div>
           )}
 
+          {isGenerating &&
+            (uniqueMessages[uniqueMessages.length - 1]?.role === "user" ||
+              status === "submitted") && (
+              <div className="flex items-center gap-2.5 px-2 py-1.5 text-xs text-muted-foreground">
+                <span className="inline-block size-2 animate-pulse rounded-full bg-cyan-400 shadow-[0_0_8px_#06b6d4]" />
+                <span>{botName} is thinking...</span>
+              </div>
+            )}
+
           {error && (
             <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 my-2">
               <div className="flex items-start gap-2.5">
