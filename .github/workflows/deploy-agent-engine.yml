@@ -1,0 +1,54 @@
+name: CI/CD - MIRA Agent Engine
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "agent-engine/**"
+      - ".github/workflows/deploy-agent-engine.yml"
+
+env:
+  REGION: asia-south1
+  SERVICE_NAME: mira-agent-engine
+  REPOSITORY: mira-repo
+
+jobs:
+  eval-and-deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent-engine
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Run Deterministic & Guardrail Evals
+        run: |
+          uv sync --frozen
+          uv run pytest tests/test_evals.py -k "guardrail or redaction"
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build & Push Multi-Stage Image
+        run: |
+          IMAGE="${{ env.REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.REPOSITORY }}/${{ env.SERVICE_NAME }}:${{ github.sha }}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> $GITHUB_ENV
+
+      - name: Deploy to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          region: ${{ env.REGION }}
+          image: ${{ env.IMAGE }}
+          flags: "--timeout=600 --no-cpu-throttling --memory=1Gi"
