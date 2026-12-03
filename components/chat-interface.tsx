@@ -1092,12 +1092,19 @@ function ChatView({
                   {error.message?.includes("Tool result is missing") ||
                     error.message?.includes("MissingToolResultsError")
                     ? "The previous action completed. Please click Retry to continue."
-                    : error.message?.includes("Minified React error") ||
-                      error.message?.includes("Server Components render") ||
-                      error.message?.includes("digest")
-                      ? "Could not establish a connection to the chat service. Please check your network and try again."
-                      : error.message ||
-                      "An error occurred while generating the response. Please try again."}
+                    : error.message?.includes("503") ||
+                      error.message?.includes("UNAVAILABLE") ||
+                      error.message?.includes("high demand")
+                      ? "The AI model is temporarily experiencing high demand. Please click Retry."
+                      : error.message?.includes("429") ||
+                        error.message?.includes("RESOURCE_EXHAUSTED")
+                        ? "Rate limit reached. Please wait a moment and click Retry."
+                        : error.message?.includes("Minified React error") ||
+                          error.message?.includes("Server Components render") ||
+                          error.message?.includes("digest")
+                          ? "Could not establish a connection to the chat service. Please check your network and try again."
+                          : error.message ||
+                          "An error occurred while generating the response. Please try again."}
                 </span>
               </div>
               <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
