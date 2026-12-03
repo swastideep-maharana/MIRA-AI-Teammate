@@ -26,6 +26,9 @@ jobs:
         uses: astral-sh/setup-uv@v4
 
       - name: Run Deterministic & Guardrail Evals
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY || 'ci-dummy-gemini-key-12345' }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://ci:ci@localhost:5432/ci' }}
         run: |
           uv sync --frozen
           uv run pytest tests/test_evals.py -k "guardrail or redaction"

@@ -410,3 +410,27 @@ async def agent_resume_endpoint(body: AgentResumeRequest, request: Request):
 @app.post("/api/v1/agent/stream", dependencies=[Depends(verify_internal_key)])
 async def agent_stream_endpoint(body: AgentRunRequest, request: Request):
     return await agent_run_endpoint(body, request)
+
+
+@app.get("/api/v1/agent/history", dependencies=[Depends(verify_internal_key)])
+async def agent_history_endpoint(session_id: str, org_id: str, request: Request):
+    graph = request.app.state.graph
+    config = {"configurable": {"thread_id": session_id}}
+    snapshot = await graph.aget_state(config)
+    if not snapshot or not snapshot.values:
+        return {"session_id": session_id, "messages": []}
+
+    checkpoint_org_id = snapshot.values.get("org_id")
+    if checkpoint_org_id and checkpoint_org_id != org_id:
+        raise HTTPException(status_code=403, detail="Forbidden: org_id mismatch for this session.")
+
+    history: list[dict[str, str]] = []
+    for idx, msg in enumerate(snapshot.values.get("messages", [])):
+        if isinstance(msg, HumanMessage):
+            history.append({"id": f"hist_{idx}", "role": "user", "content": extract_text_content(msg.content)})
+        elif isinstance(msg, AIMessage):
+            text = extract_text_content(msg.content)
+            if text:
+                history.append({"id": f"hist_{idx}", "role": "assistant", "content": sanitize_output_text(text)})
+
+    return {"session_id": session_id, "messages": history}
