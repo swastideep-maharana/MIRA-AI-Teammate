@@ -11,6 +11,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project --no-dev
 
 # 2. Copy source code and install the project package into .venv
+COPY README.md ./
 COPY src/ ./src/
 RUN uv sync --frozen --no-dev
 
